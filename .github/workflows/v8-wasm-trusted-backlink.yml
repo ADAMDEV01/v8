@@ -1,0 +1,99 @@
+name: V8 Wasm trusted-backlink regression (experimental)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'test/mjsunit/sandbox/v8-wasm-trusted-backlink-regression.js'
+      - '.github/workflows/v8-wasm-trusted-backlink.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v8-wasm-trusted-backlink-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-x64-release:
+    # Standard GitHub-hosted runner only. Public-repository standard runners
+    # are free; do not change this to a larger runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout only the regression patch
+        uses: actions/checkout@v4
+        with:
+          path: patch
+          fetch-depth: 1
+          sparse-checkout: |
+            .github/workflows/v8-wasm-trusted-backlink.yml
+            test/mjsunit/sandbox/v8-wasm-trusted-backlink-regression.js
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Reclaim disk space on the standard runner
+        shell: bash
+        run: |
+          # The stock image includes SDKs unrelated to this C++ build.
+          # Remove only preinstalled toolchains on this ephemeral runner.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          df -h /
+
+      - name: Install depot_tools
+        shell: bash
+        run: |
+          git clone --depth=1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$HOME/depot_tools"
+          echo "$HOME/depot_tools" >> "$GITHUB_PATH"
+
+      - name: Fetch V8 and its dependencies
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/v8-work"
+          cd "$RUNNER_TEMP/v8-work"
+          fetch v8
+          cd v8
+          gclient sync
+
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/v8-work/v8"
+          ./build/install-build-deps.sh --no-prompt --no-arm --no-nacl --no-chromeos-fonts --no-syms
+
+      - name: Install the experimental regression test
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/v8-work/v8"
+          install -D "$GITHUB_WORKSPACE/patch/test/mjsunit/sandbox/v8-wasm-trusted-backlink-regression.js" \
+            test/mjsunit/sandbox/v8-wasm-trusted-backlink-regression.js
+
+      - name: Generate a size-conscious release build
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/v8-work/v8"
+          tools/dev/v8gen.py x64.release
+          printf '\nis_component_build = true\nsymbol_level = 0\nv8_enable_sandbox = true\n' \
+            >> out.gn/x64.release/args.gn
+          gn gen out.gn/x64.release
+
+      - name: Build d8
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/v8-work/v8"
+          autoninja -C out.gn/x64.release d8
+
+      - name: Run the regression test
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/v8-work/v8"
+          set +e
+          tools/run-tests.py --outdir=out.gn/x64.release \
+            mjsunit/sandbox/v8-wasm-trusted-backlink-regression 2>&1 | tee "$RUNNER_TEMP/v8-regression.log"
+          test_status=${PIPESTATUS[0]}
+          if grep -q 'INCONCLUSIVE:' "$RUNNER_TEMP/v8-regression.log"; then
+            echo '::error::The test ran but did not reach a decisive evacuation scenario.'
+            exit 2
+          fi
+          exit "$test_status"
