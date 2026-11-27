@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   linux-x64-release:
-    # Standard GitHub-hosted runner only. Do not change this to a larger runner.
+    # Standard GitHub-hosted runner only; no paid or larger runners.
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -52,6 +52,8 @@ jobs:
           fetch v8
           cd v8
           gclient sync
+          echo "V8 source revision: $(git rev-parse HEAD)"
+          echo "V8 source date: $(git show -s --format=%cI HEAD)"
 
       - name: Install Linux build dependencies
         shell: bash
@@ -66,8 +68,7 @@ jobs:
           test_file="test/mjsunit/sandbox/v8-wasm-trusted-backlink-regression.js"
           install -D "$GITHUB_WORKSPACE/patch/$test_file" "$test_file"
           test -s "$test_file"
-          echo "Installed regression test:"
-          ls -l "$test_file"
+          sha256sum "$test_file"
 
       - name: Generate a release build with test-only sync points
         shell: bash
@@ -84,31 +85,29 @@ jobs:
           cd "$RUNNER_TEMP/v8-work/v8"
           autoninja -C out.gn/x64.release d8
 
-      - name: Run the selected regression test
+      - name: Run the exact regression test
         shell: bash
         run: |
           cd "$RUNNER_TEMP/v8-work/v8"
           test_file="test/mjsunit/sandbox/v8-wasm-trusted-backlink-regression.js"
           test -s "$test_file"
-          echo "Test file present:"
-          find test/mjsunit -type f -name '*v8-wasm-trusted-backlink-regression*' -print
-          selector='mjsunit/sandbox/v8-wasm-trusted-backlink-regression'
-          echo "Preflight: exact selector is $selector"
-          test -f "$test_file"
+          selector='sandbox/v8-wasm-trusted-backlink-regression'
+          echo "Running exact mjsunit test name: $selector"
           set +e
-          tools/run-tests.py --outdir=out.gn/x64.release --verbose \
-            "$selector" 2>&1 | tee "$RUNNER_TEMP/v8-regression.log"
+          tools/run-tests.py --outdir=out.gn/x64.release --verbose "$selector" \
+            2>&1 | tee "$RUNNER_TEMP/v8-regression.log"
           test_status=${PIPESTATUS[0]}
-          if grep -q 'INCONCLUSIVE:' "$RUNNER_TEMP/v8-regression.log"; then
-            echo '::error::The test ran but did not reach a decisive evacuation scenario.'
-            exit 2
-          fi
+          set -e
           if grep -q '0 tests ran' "$RUNNER_TEMP/v8-regression.log"; then
             echo '::error::The test runner selected zero tests.'
             exit 3
           fi
-          if ! grep -Fq 'v8-wasm-trusted-backlink-regression' "$RUNNER_TEMP/v8-regression.log"; then
-            echo '::error::The selected test name was not present in runner output.'
+          if grep -q 'INCONCLUSIVE:' "$RUNNER_TEMP/v8-regression.log"; then
+            echo '::error::The test ran but did not reach the required evacuation scenario.'
+            exit 2
+          fi
+          if ! grep -Fq 'PASS: stack consumer survived' "$RUNNER_TEMP/v8-regression.log"; then
+            echo '::error::No decisive test completion marker was produced.'
             exit 4
           fi
           exit "$test_status"
