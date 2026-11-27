@@ -94,7 +94,7 @@ jobs:
           find test/mjsunit -type f -name '*v8-wasm-trusted-backlink-regression*' -print
           set +e
           tools/run-tests.py --outdir=out.gn/x64.release --verbose \
-            'mjsunit/*v8-wasm-trusted-backlink-regression*' 2>&1 | tee "$RUNNER_TEMP/v8-regression.log"
+            'mjsunit/sandbox/v8-wasm-trusted-backlink-regression' 2>&1 | tee "$RUNNER_TEMP/v8-regression.log"
           test_status=${PIPESTATUS[0]}
           if grep -q 'INCONCLUSIVE:' "$RUNNER_TEMP/v8-regression.log"; then
             echo '::error::The test ran but did not reach a decisive evacuation scenario.'
