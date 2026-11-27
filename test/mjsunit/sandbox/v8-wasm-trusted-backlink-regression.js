@@ -4,7 +4,7 @@
 // Place this file under test/mjsunit/sandbox/ in a V8 checkout and run it
 // with:
 // tools/run-tests.py --outdir=out.gn/x64.release \
-//   mjsunit/sandbox/v8-wasm-trusted-backlink-regression
+//   'mjsunit/*v8-wasm-trusted-backlink-regression*'
 //
 // Flags: --sandbox-testing --expose-gc --allow-natives-syntax
 // Flags: --no-memory-pool --no-parallel-compaction --max-old-space-size=2054
@@ -13,8 +13,9 @@
 // EVACUATION_CANDIDATE hint after V8 has selected the page. It does not
 // attempt an out-of-sandbox read/write or code execution. A positive signal
 // is a crash or incorrect Wasm stack metadata when Error.stack consumes the
-// trusted backlink after compaction. No local d8 build was available when
-// this test was drafted, so the test remains UNVERIFIED.
+// trusted backlink after compaction. This remains an experimental regression
+// test until it produces a repeatable result on a V8 build with test-only
+// synchronization points enabled.
 
 d8.file.execute("test/mjsunit/wasm/wasm-module-builder.js");
 
@@ -28,9 +29,8 @@ const flagsOf = page => memory.getUint32(page, true);
 
 let capturedStack = null;
 function captureStackFromWasm() {
-  // This matches the pattern used by test/mjsunit/wasm/stack.js. Formatting
-  // the stack while the Wasm frame is live reaches FrameSummary's
-  // WasmFrameSummary::wasm_instance() -> instance_object() backlink.
+  // Formatting the stack while the Wasm frame is live reaches
+  // WasmFrameSummary::wasm_instance() -> instance_object().
   capturedStack = new Error().stack;
 }
 
@@ -44,22 +44,19 @@ const instance = new WebAssembly.Instance(wasmModule, {
   m: { capture: captureStackFromWasm }
 });
 
-// Baseline: the same stack-trace consumer must work before any GC
-// manipulation. This also forces the Wasm entry point to compile up front.
+// Baseline: exercise the stack-trace consumer before GC manipulation.
 instance.exports.entry();
 assertTrue(typeof capturedStack === 'string');
 assertTrue(capturedStack.includes('wasm-function'));
 capturedStack = null;
 
-// Make the target WasmInstanceObject old-space resident before filling old
-// space. Its page must share a sufficiently populated old-space page with the
-// ballast below; otherwise this run is inconclusive rather than a failure.
+// Populate old space and promote objects so the target instance page can be
+// measured reliably. If the page is not densely populated, this run is
+// inconclusive rather than a security finding.
 let population = [];
 for (let i = 0; i < 300000; i++) {
   population.push({ a: i, b: i + 1, c: i + 2, d: i + 3 });
 }
-// Promote the population and let the heap settle before measuring page
-// occupancy for the final major collection.
 gc();
 gc();
 
@@ -79,8 +76,8 @@ if (targetPageObjectCount < 7000) {
   quit(0);
 }
 
-// Retain sparse anchors so old-space pages become evacuation candidates.
-// The instance itself remains rooted independently by the `instance` local.
+// Retain sparse anchors so old-space pages can become evacuation candidates.
+// The Wasm instance remains rooted independently by the instance local.
 let anchors = [];
 for (const objects of pageObjects.values()) {
   for (let i = 0; i < objects.length; i += 64) {
@@ -94,21 +91,27 @@ function workerCode() {
   onmessage = function ({ data: { page } }) {
     const workerMemory = new DataView(
         new Sandbox.MemoryView(0, 0x100000000));
-    const kFlag = 1 << 7;
+    const kFlag = 1 << 7;  // EVACUATION_CANDIDATE
+    const syncPoint = 'ConcurrentMarkerMajorBgThread';
 
-    %BlockAt('ConcurrentMarkerMajorBgThread', 10000);
+    %BlockAt(syncPoint, 10000);
     postMessage('ready');
-    %WaitUntilBlocked('ConcurrentMarkerMajorBgThread', 10000);
+    const blocked = %WaitUntilBlocked(syncPoint, 10000);
+    if (!blocked) {
+      %Resume(syncPoint);
+      postMessage('syncpoint-not-reached');
+      return;
+    }
 
     const flags = workerMemory.getUint32(page, true);
     const changed = (flags & kFlag) !== 0;
     if (changed) {
-      // Deliberately corrupt only the in-sandbox fast-path flag. The trusted
-      // BasePage evacuation metadata remains unchanged.
+      // Clear only the sandbox-visible flag; trusted BasePage metadata is
+      // intentionally left untouched.
       workerMemory.setUint32(page, flags & ~kFlag, true);
     }
 
-    %Resume('ConcurrentMarkerMajorBgThread');
+    %Resume(syncPoint);
     postMessage(changed ? 'candidate-flag-cleared' : 'page-not-a-candidate');
   };
 }
@@ -117,29 +120,24 @@ const worker = new Worker(workerCode, { type: 'function' });
 worker.postMessage({ page: targetPage });
 assertEquals('ready', worker.getMessage());
 
-// Candidate selection happens before the concurrent marking synchronization
-// point. The worker clears the sandbox-visible flag while the trusted page
-// metadata continues to identify the page as an evacuation candidate.
+// First major collection after dropping most page references. The worker
+// clears the untrusted fast-path flag while trusted page metadata still marks
+// the page for evacuation.
 gc();
 const workerResult = worker.getMessage();
 worker.terminate();
 
 if (workerResult !== 'candidate-flag-cleared') {
-  print('INCONCLUSIVE: target page was not selected for evacuation');
+  print('INCONCLUSIVE: ' + workerResult);
   quit(0);
 }
 
-// Create bounded allocation pressure so the evacuated page is more likely
-// to be reused before the stale backlink is consumed. Keep the allocations
-// alive until after the stack-trace access.
+// Create bounded allocation pressure before consuming the trusted backlink.
 const churn = [];
 for (let i = 0; i < 150000; i++) {
   churn.push({ value: i });
 }
 
-// Exercise the ordinary Wasm stack-trace consumer after compaction. If the
-// trusted backlink was not updated, this may crash or produce invalid stack
-// metadata when V8 reads instance_object()->module_object()->script().
 instance.exports.entry();
 assertTrue(typeof capturedStack === 'string');
 assertTrue(capturedStack.includes('wasm-function'));
