@@ -91,7 +91,7 @@ jobs:
           cd "$RUNNER_TEMP/v8-work/v8"
           test_file="test/mjsunit/sandbox/v8-wasm-trusted-backlink-regression.js"
           test -s "$test_file"
-          selector='sandbox/v8-wasm-trusted-backlink-regression'
+          selector='mjsunit/*v8-wasm-trusted-backlink-regression*'
           echo "Running exact mjsunit test name: $selector"
           set +e
           tools/run-tests.py --outdir=out.gn/x64.release --verbose "$selector" \

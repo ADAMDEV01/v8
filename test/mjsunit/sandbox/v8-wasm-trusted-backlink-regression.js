@@ -2,7 +2,7 @@
 // WasmTrustedInstanceData::instance_object.
 //
 // Run from the V8 checkout with:
-// tools/run-tests.py --outdir=out.gn/x64.release //   sandbox/v8-wasm-trusted-backlink-regression
+// tools/run-tests.py --outdir=out.gn/x64.release //   mjsunit/*v8-wasm-trusted-backlink-regression*
 //
 // Flags: --sandbox-testing --expose-gc --allow-natives-syntax
 // Flags: --no-memory-pool --no-parallel-compaction --max-old-space-size=2054
