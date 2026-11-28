@@ -116,7 +116,11 @@ function workerCode() {
     // scan the trusted backlink before the candidate hint is cleared.
     %BlockAt(mainSyncPoint, 10000);
     %BlockAt(backgroundSyncPoint, 10000);
-    postMessage('ready');
+    postMessage({
+      ready: true,
+      sandboxBase: Sandbox.base,
+      sandboxByteLength: Sandbox.byteLength
+    });
     const mainBlocked = %WaitUntilBlocked(mainSyncPoint, 10000);
     const backgroundBlocked = %WaitUntilBlocked(backgroundSyncPoint, 10000);
     if (!mainBlocked || !backgroundBlocked) {
@@ -140,7 +144,14 @@ function workerCode() {
 
 const worker = new Worker(workerCode, { type: 'function' });
 worker.postMessage({ page: targetPage });
-assertEquals('ready', worker.getMessage());
+const workerSandboxInfo = worker.getMessage();
+assertTrue(workerSandboxInfo.ready);
+assertEquals(Sandbox.base, workerSandboxInfo.sandboxBase);
+assertEquals(Sandbox.byteLength, workerSandboxInfo.sandboxByteLength);
+print('WORKER_SANDBOX_BASE_MATCH=' +
+      (workerSandboxInfo.sandboxBase === Sandbox.base));
+print('WORKER_SANDBOX_SIZE_MATCH=' +
+      (workerSandboxInfo.sandboxByteLength === Sandbox.byteLength));
 
 // Trigger major collection while the worker is synchronized with marking.
 gc();
