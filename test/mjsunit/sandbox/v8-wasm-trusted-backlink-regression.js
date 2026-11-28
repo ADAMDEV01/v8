@@ -85,9 +85,10 @@ assertTrue(fillerWasmFrame !== null);
 assertTrue(targetWasmFrame !== null);
 assertTrue(fillerWasmFrame !== targetWasmFrame);
 
-// WasmInstanceObject wrappers are allocated directly in old space. Measure
-// the target instance's actual page before the final GC. --stress-compaction
-// selects every eligible old-space page in Prepare(), before marking begins.
+// WasmInstanceObject wrappers are allocated directly in old space. Finish a
+// warmup major GC first, then measure the target's current page. The final GC
+// uses --stress-compaction to select all eligible old pages before marking.
+gc();
 const targetPage = pageOf(targetInstance);
 const pageObjects = instances.filter(obj => pageOf(obj) === targetPage);
 print('WASM_INSTANCES_CREATED=' + instances.length);
