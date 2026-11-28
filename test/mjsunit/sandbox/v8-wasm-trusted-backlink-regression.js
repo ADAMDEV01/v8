@@ -7,7 +7,7 @@
 // Flags: --sandbox-testing --expose-gc --allow-natives-syntax
 // Flags: --no-memory-pool --no-parallel-compaction --no-concurrent-sweeping
 // Flags: --stress-compaction
-// Flags: --concurrent-marking-max-worker-num=1
+// Flags: --concurrent-marking-max-worker-num=2
 // Flags: --max-old-space-size=2054
 //
 // Sandbox.MemoryView is used only to clear the in-sandbox
