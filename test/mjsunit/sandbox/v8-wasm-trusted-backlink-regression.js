@@ -122,8 +122,18 @@ function workerCode() {
       sandboxBase: Sandbox.base,
       sandboxByteLength: Sandbox.byteLength
     });
-    const mainBlocked = %WaitUntilBlocked(mainSyncPoint, 1500);
-    const backgroundBlocked = %WaitUntilBlocked(backgroundSyncPoint, 1500);
+    let mainBlocked = false;
+    let backgroundBlocked = false;
+    // Poll both points within the 30-second BlockAt window. This avoids
+    // missing a marker that reaches its point shortly after the first wait
+    // expires.
+    for (let attempt = 0; attempt < 20 &&
+         !mainBlocked && !backgroundBlocked; attempt++) {
+      mainBlocked = %WaitUntilBlocked(mainSyncPoint, 250);
+      if (!mainBlocked) {
+        backgroundBlocked = %WaitUntilBlocked(backgroundSyncPoint, 250);
+      }
+    }
     print('MAIN_MARKER_BLOCKED=' + mainBlocked);
     print('BACKGROUND_MARKER_BLOCKED=' + backgroundBlocked);
     if (!mainBlocked && !backgroundBlocked) {
