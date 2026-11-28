@@ -123,7 +123,7 @@ jobs:
             --no-parallel-compaction \
             --no-concurrent-sweeping \
             --stress-compaction \
-            --concurrent-marking-max-worker-num=1 \
+            --concurrent-marking-max-worker-num=2 \
             --max-old-space-size=2054 \
             test/mjsunit/mjsunit.js \
             "$test_file" 2>&1 | tee "$RUNNER_TEMP/v8-regression.log"
