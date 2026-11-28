@@ -19,6 +19,7 @@ const kChunkMask = ~0x3ffff;
 const kNotNormalOldPageMask =
     (1 << 3) | (1 << 4) | (1 << 6);  // FROM_PAGE | TO_PAGE | LARGE_PAGE
 const kEvacuationCandidateMask = 1 << 7;
+const kInstanceCount = 8192;
 
 const memory = new DataView(new Sandbox.MemoryView(0, 0x100000000));
 const pageOf = obj => Sandbox.getAddressOf(obj) & kChunkMask;
@@ -35,49 +36,68 @@ builder.addFunction('entry', kSig_v_v)
     .addBody([kExprCallFunction, 0])
     .exportAs('entry');
 const wasmModule = new WebAssembly.Module(builder.toBuffer());
-const instance = new WebAssembly.Instance(wasmModule, {
-  m: { capture: captureStackFromWasm }
-});
+const imports = { m: { capture: captureStackFromWasm } };
 
-instance.exports.entry();
+let instances = [];
+for (let i = 0; i < kInstanceCount; i++) {
+  instances.push(new WebAssembly.Instance(wasmModule, imports));
+}
+
+instances[0].exports.entry();
 assertTrue(typeof capturedStack === 'string');
 assertTrue(capturedStack.includes('wasm-function'));
 capturedStack = null;
 
-// Fill and promote old space, then measure occupancy of the target page.
-// The measured count is printed so a non-triggering layout is diagnosable.
-let population = [];
-for (let i = 0; i < 300000; i++) {
-  population.push({ a: i, b: i + 1, c: i + 2, d: i + 3 });
-}
+// WasmInstanceObject wrappers are allocated directly in old space. Allocate
+// them in a tight loop, collect while all are rooted, then identify the
+// densest normal old-space page by their actual addresses. This avoids using
+// unrelated ordinary objects allocated after a single Wasm instance.
 gc();
 gc();
 
-const targetPage = pageOf(instance);
-const pageObjects = [];
-for (const obj of population) {
+const objectsByPage = new Map();
+for (const obj of instances) {
   const page = pageOf(obj);
-  if (page !== targetPage) continue;
   if (flagsOf(page) & kNotNormalOldPageMask) continue;
-  pageObjects.push(obj);
+  let objects = objectsByPage.get(page);
+  if (objects === undefined) {
+    objects = [];
+    objectsByPage.set(page, objects);
+  }
+  objects.push(obj);
 }
+
+let targetPage = 0;
+let pageObjects = [];
+for (const [page, objects] of objectsByPage) {
+  if (objects.length > pageObjects.length) {
+    targetPage = page;
+    pageObjects = objects;
+  }
+}
+
+print('WASM_INSTANCES_CREATED=' + instances.length);
 print('TARGET_PAGE_OBJECT_COUNT=' + pageObjects.length);
 print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
 
-// A 256 KiB page cannot contain 7,000 ordinary objects of this shape.
-// Use a conservative measured threshold rather than an impossible cutoff.
+// The page must contain enough live WasmInstanceObjects to be a meaningful
+// evacuation target. Do not lower this threshold to force a nominal pass.
 if (pageObjects.length < 1500) {
-  print('INCONCLUSIVE: target page occupancy below 1500 objects');
+  print('INCONCLUSIVE: densest Wasm instance page has fewer than 1500 objects');
   quit(0);
 }
 
-// Retain sparse anchors so the page is eligible for evacuation.
+const targetInstance = pageObjects[0];
+// Keep only sparse anchors on the selected page, plus the instance whose
+// trusted backlink will be consumed after evacuation.
 const anchors = [];
 for (let i = 0; i < pageObjects.length; i += 64) {
   anchors.push(pageObjects[i]);
 }
-population = null;
-pageObjects.length = 0;
+if (!anchors.includes(targetInstance)) anchors.push(targetInstance);
+
+instances = null;
+pageObjects = null;
 
 function workerCode() {
   onmessage = function ({ data: { page } }) {
@@ -125,7 +145,7 @@ if (workerResult !== 'candidate-flag-cleared') {
 const churn = [];
 for (let i = 0; i < 150000; i++) churn.push({ value: i });
 
-instance.exports.entry();
+targetInstance.exports.entry();
 assertTrue(typeof capturedStack === 'string');
 assertTrue(capturedStack.includes('wasm-function'));
 print('PASS: stack consumer survived the manipulated evacuation scenario');
