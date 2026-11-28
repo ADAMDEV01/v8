@@ -100,6 +100,17 @@ instances = null;
 pageObjects = null;
 objectsByPage.clear();
 
+// Candidate selection runs in MarkCompactCollector::Prepare(), before
+// concurrent marking, and uses live-byte data from the previous major GC.
+// This preparatory GC refreshes that data after most wrappers become dead.
+// The following GC can then select the now-sparse page before its marker runs.
+gc();
+if (pageOf(targetInstance) !== targetPage) {
+  print('INCONCLUSIVE: target instance moved during the preparatory GC');
+  quit(0);
+}
+print('PREPARED_TARGET_PAGE_FLAGS=' + flagsOf(targetPage).toString(16));
+
 function workerCode() {
   onmessage = function ({ data: { page } }) {
     const workerMemory = new DataView(
