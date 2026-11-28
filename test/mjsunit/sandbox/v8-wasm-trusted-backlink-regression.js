@@ -67,7 +67,7 @@ function getStack(instance) {
 }
 
 function wasmFrame(stack) {
-  const lines = stack.split('\\n');
+  const lines = stack.split('\n');
   for (const line of lines) {
     if (line.includes('wasm-function')) return line;
   }
