@@ -66,12 +66,24 @@ function getStack(instance) {
   return capturedStack;
 }
 
+function wasmFrame(stack) {
+  const lines = stack.split('\\n');
+  for (const line of lines) {
+    if (line.includes('wasm-function')) return line;
+  }
+  return null;
+}
+
 // The target and filler modules differ by a NOP, giving them distinct Wasm
-// script identities. A stale backlink to a different instance must not
-// silently produce a plausible stack for the filler module.
+// script identities. Compare only the Wasm frame so the JS caller line does
+// not affect the identity check.
 const fillerStack = getStack(fillerInstance);
 const targetStack = getStack(targetInstance);
-assertTrue(fillerStack !== targetStack);
+const fillerWasmFrame = wasmFrame(fillerStack);
+const targetWasmFrame = wasmFrame(targetStack);
+assertTrue(fillerWasmFrame !== null);
+assertTrue(targetWasmFrame !== null);
+assertTrue(fillerWasmFrame !== targetWasmFrame);
 
 // WasmInstanceObject wrappers are allocated directly in old space. Measure
 // the target instance's actual page before the final GC. --stress-compaction
@@ -137,5 +149,5 @@ const churn = [];
 for (let i = 0; i < 150000; i++) churn.push({ value: i });
 
 const postGcStack = getStack(targetInstance);
-assertTrue(postGcStack === targetStack);
+assertEquals(targetWasmFrame, wasmFrame(postGcStack));
 print('PASS: target Wasm script identity survived the manipulated evacuation scenario');
