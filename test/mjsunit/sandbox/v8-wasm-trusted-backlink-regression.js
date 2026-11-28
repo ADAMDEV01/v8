@@ -158,7 +158,6 @@ if (workerResult !== 'candidate-flag-cleared') {
 // Reallocate wrappers of the same shape using the filler module. Requiring
 // reuse of the exact old address prevents stale source-page contents from
 // producing a false pass just because the evacuated object bytes remain intact.
-const replacements = [];
 let oldTargetAddressReuseCount = 0;
 let reusedReplacement = null;
 for (let i = 0; i < kInstanceCount; i++) {
@@ -166,18 +165,28 @@ for (let i = 0; i < kInstanceCount; i++) {
   if (Sandbox.getAddressOf(replacement) === originalTargetAddress) {
     oldTargetAddressReuseCount++;
     reusedReplacement = replacement;
+    break;
   }
-  replacements.push(replacement);
 }
 print('OLD_TARGET_ADDRESS_REUSE_COUNT=' + oldTargetAddressReuseCount);
 
-if (oldTargetAddressReuseCount === 0) {
-  print('INCONCLUSIVE: evacuated target address was not reused');
+if (oldTargetAddressReuseCount === 0 ||
+    Sandbox.getAddressOf(reusedReplacement) !== originalTargetAddress) {
+  print('INCONCLUSIVE: evacuated target address was not stably reused');
   quit(0);
 }
 
-assertEquals(fillerWasmFrame, wasmFrame(getStack(reusedReplacement)));
+const reusedFrame = wasmFrame(getStack(reusedReplacement));
+if (Sandbox.getAddressOf(reusedReplacement) !== originalTargetAddress) {
+  print('INCONCLUSIVE: replacement moved while validating source-address reuse');
+  quit(0);
+}
+assertEquals(fillerWasmFrame, reusedFrame);
 
 const postGcStack = getStack(targetInstance);
+if (Sandbox.getAddressOf(reusedReplacement) !== originalTargetAddress) {
+  print('INCONCLUSIVE: source address changed during target stack validation');
+  quit(0);
+}
 assertEquals(targetWasmFrame, wasmFrame(postGcStack));
 print('PASS: backlink preserved the target Wasm identity after source-address reuse');
