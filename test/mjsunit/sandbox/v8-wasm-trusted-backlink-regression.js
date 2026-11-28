@@ -29,67 +29,69 @@ function captureStackFromWasm() {
   capturedStack = new Error().stack;
 }
 
-const builder = new WasmModuleBuilder();
-builder.addImport('m', 'capture', kSig_v_v);
-builder.addFunction('entry', kSig_v_v)
-    .addBody([kExprCallFunction, 0])
-    .exportAs('entry');
-const wasmModule = new WebAssembly.Module(builder.toBuffer());
+function makeModule(withNop) {
+  const builder = new WasmModuleBuilder();
+  builder.addImport('m', 'capture', kSig_v_v);
+  const body = withNop
+      ? [kExprNop, kExprCallFunction, 0]
+      : [kExprCallFunction, 0];
+  builder.addFunction('entry', kSig_v_v)
+      .addBody(body)
+      .exportAs('entry');
+  return new WebAssembly.Module(builder.toBuffer());
+}
+
+const fillerModule = makeModule(false);
+const targetModule = makeModule(true);
 const imports = { m: { capture: captureStackFromWasm } };
 
 let instances = [];
+let fillerInstance = null;
+let targetInstance = null;
 for (let i = 0; i < kInstanceCount; i++) {
-  instances.push(new WebAssembly.Instance(wasmModule, imports));
+  const isTarget = i === 2048;
+  const instance = new WebAssembly.Instance(
+      isTarget ? targetModule : fillerModule, imports);
+  instances.push(instance);
+  if (i === 0) fillerInstance = instance;
+  if (isTarget) targetInstance = instance;
 }
 
-instances[0].exports.entry();
-assertTrue(typeof capturedStack === 'string');
-assertTrue(capturedStack.includes('wasm-function'));
-capturedStack = null;
+function getStack(instance) {
+  capturedStack = null;
+  instance.exports.entry();
+  assertTrue(typeof capturedStack === 'string');
+  assertTrue(capturedStack.includes('wasm-function'));
+  return capturedStack;
+}
+
+// The target and filler modules differ by a NOP, giving them distinct Wasm
+// script identities. A stale backlink to a different instance must not
+// silently produce a plausible stack for the filler module.
+const fillerStack = getStack(fillerInstance);
+const targetStack = getStack(targetInstance);
+assertTrue(fillerStack !== targetStack);
 
 // WasmInstanceObject wrappers are allocated directly in old space. Warm up
-// the heap while all instances are rooted, then identify the densest normal
-// old-space page by actual addresses. The final GC uses --stress-compaction,
-// which selects every eligible old-space page before concurrent marking.
+// the heap while all instances are rooted, then measure the target instance's
+// actual page. The final GC uses --stress-compaction, which selects every
+// eligible old-space page before concurrent marking.
 gc();
 gc();
 
-const objectsByPage = new Map();
-for (const obj of instances) {
-  const page = pageOf(obj);
-  if (flagsOf(page) & kNotNormalOldPageMask) continue;
-  let objects = objectsByPage.get(page);
-  if (objects === undefined) {
-    objects = [];
-    objectsByPage.set(page, objects);
-  }
-  objects.push(obj);
-}
-
-let targetPage = 0;
-let pageObjects = [];
-for (const [page, objects] of objectsByPage) {
-  if (objects.length > pageObjects.length) {
-    targetPage = page;
-    pageObjects = objects;
-  }
-}
-
+const targetPage = pageOf(targetInstance);
+const pageObjects = instances.filter(obj => pageOf(obj) === targetPage);
 print('WASM_INSTANCES_CREATED=' + instances.length);
 print('TARGET_PAGE_OBJECT_COUNT=' + pageObjects.length);
 
 // The page must contain enough live WasmInstanceObjects to be a meaningful
 // evacuation target. Do not lower this threshold to force a nominal pass.
-if (pageObjects.length < 1500) {
-  print('INCONCLUSIVE: densest Wasm instance page has fewer than 1500 objects');
+if (pageObjects.length < 1500 ||
+    (flagsOf(targetPage) & kNotNormalOldPageMask) !== 0) {
+  print('INCONCLUSIVE: target instance page is not a dense normal old-space page');
   quit(0);
 }
 print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
-
-const targetInstance = pageObjects[0];
-// Keep the complete instance set alive. --stress-compaction forces V8 to
-// select every eligible normal old-space page before concurrent marking.
-
 function workerCode() {
   onmessage = function ({ data: { page } }) {
     const workerMemory = new DataView(
@@ -138,6 +140,5 @@ const churn = [];
 for (let i = 0; i < 150000; i++) churn.push({ value: i });
 
 targetInstance.exports.entry();
-assertTrue(typeof capturedStack === 'string');
-assertTrue(capturedStack.includes('wasm-function'));
-print('PASS: stack consumer survived the manipulated evacuation scenario');
+assertTrue(capturedStack === targetStack);
+print('PASS: target Wasm script identity survived the manipulated evacuation scenario');
