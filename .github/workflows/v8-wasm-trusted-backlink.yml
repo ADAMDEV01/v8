@@ -129,7 +129,7 @@ jobs:
             echo '::error::The regression did not reach the required evacuation scenario.'
             exit 2
           fi
-          if ! grep -Fq 'PASS: stack consumer survived' "$RUNNER_TEMP/v8-regression.log"; then
+          if ! grep -Fq 'PASS: target Wasm script identity survived' "$RUNNER_TEMP/v8-regression.log"; then
             echo '::error::No successful completion marker; inspect d8 output for a crash or assertion.'
             exit 4
           fi
