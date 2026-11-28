@@ -5,7 +5,8 @@
 // tools/run-tests.py --outdir=out.gn/x64.release //   sandbox/v8-wasm-trusted-backlink-regression
 //
 // Flags: --sandbox-testing --expose-gc --allow-natives-syntax
-// Flags: --no-memory-pool --no-parallel-compaction --stress-compaction
+// Flags: --no-memory-pool --no-parallel-compaction --no-concurrent-sweeping
+// Flags: --stress-compaction
 // Flags: --concurrent-marking-max-worker-num=1
 // Flags: --max-old-space-size=2054
 //
