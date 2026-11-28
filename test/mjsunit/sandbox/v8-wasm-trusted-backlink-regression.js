@@ -78,7 +78,6 @@ for (const [page, objects] of objectsByPage) {
 
 print('WASM_INSTANCES_CREATED=' + instances.length);
 print('TARGET_PAGE_OBJECT_COUNT=' + pageObjects.length);
-print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
 
 // The page must contain enough live WasmInstanceObjects to be a meaningful
 // evacuation target. Do not lower this threshold to force a nominal pass.
@@ -86,6 +85,7 @@ if (pageObjects.length < 1500) {
   print('INCONCLUSIVE: densest Wasm instance page has fewer than 1500 objects');
   quit(0);
 }
+print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
 
 const targetInstance = pageObjects[0];
 // Keep only sparse anchors on the selected page, plus the instance whose
