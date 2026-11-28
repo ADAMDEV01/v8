@@ -81,6 +81,10 @@ jobs:
           assert path.suffix == ".js" and len(data) > 0
           assert b"TARGET_PAGE_OBJECT_COUNT" in data
           assert b"EVACUATION_FLAG_RESULT" in data
+          assert b"ConcurrentMarkerMajorMainThread" in data
+          assert b"ConcurrentMarkerMajorBgThread" in data
+          assert b"targetWasmFrame" in data
+          assert b"--stress-compaction" in data
           print(f"PRECHECK_OK: {path} ({len(data)} bytes)")
           print(f"SHA256={hashlib.sha256(data).hexdigest()}")
           PY
