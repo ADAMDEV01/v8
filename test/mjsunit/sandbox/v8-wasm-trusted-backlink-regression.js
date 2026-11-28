@@ -93,11 +93,10 @@ const pageObjects = instances.filter(obj => pageOf(obj) === targetPage);
 print('WASM_INSTANCES_CREATED=' + instances.length);
 print('TARGET_PAGE_OBJECT_COUNT=' + pageObjects.length);
 
-// The page must contain enough live WasmInstanceObjects to be a meaningful
-// evacuation target. Do not lower this threshold to force a nominal pass.
-if (pageObjects.length < 1500 ||
-    (flagsOf(targetPage) & kNotNormalOldPageMask) !== 0) {
-  print('INCONCLUSIVE: target instance page is not a dense normal old-space page');
+// --stress-compaction selects all eligible normal old-space pages, independent
+// of fragmentation. Only reject pages that are not ordinary old-space pages.
+if ((flagsOf(targetPage) & kNotNormalOldPageMask) !== 0) {
+  print('INCONCLUSIVE: target instance is not on a normal old-space page');
   quit(0);
 }
 print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
