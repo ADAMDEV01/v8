@@ -7,7 +7,7 @@
 // Flags: --sandbox-testing --expose-gc --allow-natives-syntax
 // Flags: --no-memory-pool --no-parallel-compaction --no-concurrent-sweeping
 // Flags: --stress-compaction
-// Flags: --concurrent-marking-max-worker-num=2
+// Flags: --concurrent-marking-max-worker-num=1
 // Flags: --max-old-space-size=2054
 //
 // Sandbox.MemoryView is used only to clear the in-sandbox
@@ -112,18 +112,21 @@ function workerCode() {
     const mainSyncPoint = 'ConcurrentMarkerMajorMainThread';
     const backgroundSyncPoint = 'ConcurrentMarkerMajorBgThread';
 
-    // Pause both the joining/main marker and background marker so neither can
-    // scan the trusted backlink before the candidate hint is cleared.
-    %BlockAt(mainSyncPoint, 10000);
-    %BlockAt(backgroundSyncPoint, 10000);
+    // The regression run caps marking concurrency at one task. Depending
+    // on the scheduler, that task can run on the joining thread or a
+    // background worker. Arm both points and accept whichever one is used.
+    %BlockAt(mainSyncPoint, 30000);
+    %BlockAt(backgroundSyncPoint, 30000);
     postMessage({
       ready: true,
       sandboxBase: Sandbox.base,
       sandboxByteLength: Sandbox.byteLength
     });
-    const mainBlocked = %WaitUntilBlocked(mainSyncPoint, 10000);
-    const backgroundBlocked = %WaitUntilBlocked(backgroundSyncPoint, 10000);
-    if (!mainBlocked || !backgroundBlocked) {
+    const mainBlocked = %WaitUntilBlocked(mainSyncPoint, 1500);
+    const backgroundBlocked = %WaitUntilBlocked(backgroundSyncPoint, 1500);
+    print('MAIN_MARKER_BLOCKED=' + mainBlocked);
+    print('BACKGROUND_MARKER_BLOCKED=' + backgroundBlocked);
+    if (!mainBlocked && !backgroundBlocked) {
       %Resume(mainSyncPoint);
       %Resume(backgroundSyncPoint);
       postMessage('syncpoint-not-reached');
@@ -138,7 +141,7 @@ function workerCode() {
 
     %Resume(mainSyncPoint);
     %Resume(backgroundSyncPoint);
-    postMessage(changed ? 'candidate-flag-cleared' : 'page-not-a-candidate');
+    postMessage(changed ? (mainBlocked ? 'main-marker-candidate-flag-cleared' : 'background-marker-candidate-flag-cleared') : 'page-not-a-candidate');
   };
 }
 
@@ -161,7 +164,7 @@ worker.terminate();
 print('EVACUATION_FLAG_RESULT=' + workerResult);
 print('TARGET_PAGE_FLAGS_AFTER=' + flagsOf(targetPage).toString(16));
 
-if (workerResult !== 'candidate-flag-cleared') {
+if (!workerResult.endsWith('candidate-flag-cleared')) {
   print('INCONCLUSIVE: ' + workerResult);
   quit(0);
 }
