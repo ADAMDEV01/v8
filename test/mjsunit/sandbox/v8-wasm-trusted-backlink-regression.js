@@ -88,28 +88,9 @@ if (pageObjects.length < 1500) {
 print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
 
 const targetInstance = pageObjects[0];
-// Keep only sparse anchors on the selected page, plus the instance whose
-// trusted backlink will be consumed after evacuation.
-const anchors = [];
-for (let i = 0; i < pageObjects.length; i += 64) {
-  anchors.push(pageObjects[i]);
-}
-if (!anchors.includes(targetInstance)) anchors.push(targetInstance);
-
-instances = null;
-pageObjects = null;
-objectsByPage.clear();
-
-// Candidate selection runs in MarkCompactCollector::Prepare(), before
-// concurrent marking, and uses live-byte data from the previous major GC.
-// This preparatory GC refreshes that data after most wrappers become dead.
-// The following GC can then select the now-sparse page before its marker runs.
-gc();
-if (pageOf(targetInstance) !== targetPage) {
-  print('INCONCLUSIVE: target instance moved during the preparatory GC');
-  quit(0);
-}
-print('PREPARED_TARGET_PAGE_FLAGS=' + flagsOf(targetPage).toString(16));
+// Keep the complete instance set alive. --stress-compaction forces V8 to
+// select every eligible normal old-space page before concurrent marking.
+print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
 
 function workerCode() {
   onmessage = function ({ data: { page } }) {
@@ -144,7 +125,7 @@ assertEquals('ready', worker.getMessage());
 
 // Trigger major collection while the worker is synchronized with marking.
 gc();
-assertTrue(anchors.length > 0);
+assertTrue(instances.length === kInstanceCount);
 const workerResult = worker.getMessage();
 worker.terminate();
 print('EVACUATION_FLAG_RESULT=' + workerResult);
