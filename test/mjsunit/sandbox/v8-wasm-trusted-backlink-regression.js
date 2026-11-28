@@ -151,7 +151,11 @@ function workerCode() {
 
     %Resume(mainSyncPoint);
     %Resume(backgroundSyncPoint);
-    postMessage(changed ? (mainBlocked ? 'main-marker-candidate-flag-cleared' : 'background-marker-candidate-flag-cleared') : 'page-not-a-candidate');
+    postMessage(
+        changed
+            ? (mainBlocked ? 'main-marker-candidate-flag-cleared'
+                           : 'background-marker-candidate-flag-cleared')
+            : 'page-not-a-candidate');
   };
 }
 
