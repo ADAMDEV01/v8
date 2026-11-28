@@ -1,8 +1,8 @@
 // Experimental V8 regression test for missed relocation of
 // WasmTrustedInstanceData::instance_object.
 //
-// Run from the V8 checkout with:
-// tools/run-tests.py --outdir=out.gn/x64.release //   sandbox/v8-wasm-trusted-backlink-regression
+// Run with the x64.release build recipe in:
+// .github/workflows/v8-wasm-trusted-backlink.yml
 //
 // Flags: --sandbox-testing --expose-gc --allow-natives-syntax
 // Flags: --no-memory-pool --no-parallel-compaction --no-concurrent-sweeping
