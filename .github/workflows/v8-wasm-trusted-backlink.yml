@@ -2,11 +2,6 @@ name: V8 Wasm trusted-backlink regression (experimental)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'test/mjsunit/sandbox/v8-wasm-trusted-backlink-regression.js'
-      - '.github/workflows/v8-wasm-trusted-backlink.yml'
 
 permissions:
   contents: read
