@@ -90,6 +90,7 @@ assertTrue(fillerWasmFrame !== targetWasmFrame);
 // warmup major GC first, then measure the target's current page. The final GC
 // uses --stress-compaction to select all eligible old pages before marking.
 gc();
+const originalTargetAddress = Sandbox.getAddressOf(targetInstance);
 const targetPage = pageOf(targetInstance);
 const pageObjects = instances.filter(obj => pageOf(obj) === targetPage);
 print('WASM_INSTANCES_CREATED=' + instances.length);
@@ -153,9 +154,25 @@ if (workerResult !== 'candidate-flag-cleared') {
   quit(0);
 }
 
-const churn = [];
-for (let i = 0; i < 150000; i++) churn.push({ value: i });
+// Reallocate wrappers of the same shape using the filler module. Requiring
+// reuse of the exact old address prevents stale source-page contents from
+// producing a false pass just because the evacuated object bytes remain intact.
+const replacements = [];
+let oldTargetAddressReuseCount = 0;
+for (let i = 0; i < kInstanceCount; i++) {
+  const replacement = new WebAssembly.Instance(fillerModule, imports);
+  if (Sandbox.getAddressOf(replacement) === originalTargetAddress) {
+    oldTargetAddressReuseCount++;
+  }
+  replacements.push(replacement);
+}
+print('OLD_TARGET_ADDRESS_REUSE_COUNT=' + oldTargetAddressReuseCount);
+
+if (oldTargetAddressReuseCount === 0) {
+  print('INCONCLUSIVE: evacuated target address was not reused');
+  quit(0);
+}
 
 const postGcStack = getStack(targetInstance);
 assertEquals(targetWasmFrame, wasmFrame(postGcStack));
-print('PASS: target Wasm script identity survived the manipulated evacuation scenario');
+print('PASS: backlink preserved the target Wasm identity after source-address reuse');
