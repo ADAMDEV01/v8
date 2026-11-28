@@ -5,7 +5,8 @@
 // tools/run-tests.py --outdir=out.gn/x64.release //   sandbox/v8-wasm-trusted-backlink-regression
 //
 // Flags: --sandbox-testing --expose-gc --allow-natives-syntax
-// Flags: --no-memory-pool --no-parallel-compaction --max-old-space-size=2054
+// Flags: --no-memory-pool --no-parallel-compaction --stress-compaction
+// Flags: --max-old-space-size=2054
 //
 // Sandbox.MemoryView is used only to clear the in-sandbox
 // EVACUATION_CANDIDATE hint after V8 has selected the page. This is a
@@ -72,13 +73,9 @@ const fillerStack = getStack(fillerInstance);
 const targetStack = getStack(targetInstance);
 assertTrue(fillerStack !== targetStack);
 
-// WasmInstanceObject wrappers are allocated directly in old space. Warm up
-// the heap while all instances are rooted, then measure the target instance's
-// actual page. The final GC uses --stress-compaction, which selects every
-// eligible old-space page before concurrent marking.
-gc();
-gc();
-
+// WasmInstanceObject wrappers are allocated directly in old space. Measure
+// the target instance's actual page before the final GC. --stress-compaction
+// selects every eligible old-space page in Prepare(), before marking begins.
 const targetPage = pageOf(targetInstance);
 const pageObjects = instances.filter(obj => pageOf(obj) === targetPage);
 print('WASM_INSTANCES_CREATED=' + instances.length);
