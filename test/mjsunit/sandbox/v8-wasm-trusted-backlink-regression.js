@@ -136,6 +136,6 @@ if (workerResult !== 'candidate-flag-cleared') {
 const churn = [];
 for (let i = 0; i < 150000; i++) churn.push({ value: i });
 
-targetInstance.exports.entry();
-assertTrue(capturedStack === targetStack);
+const postGcStack = getStack(targetInstance);
+assertTrue(postGcStack === targetStack);
 print('PASS: target Wasm script identity survived the manipulated evacuation scenario');
