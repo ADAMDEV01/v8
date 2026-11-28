@@ -114,6 +114,7 @@ jobs:
             --allow-natives-syntax \
             --no-memory-pool \
             --no-parallel-compaction \
+            --stress-compaction \
             --max-old-space-size=2054 \
             test/mjsunit/mjsunit.js \
             "$test_file" 2>&1 | tee "$RUNNER_TEMP/v8-regression.log"
