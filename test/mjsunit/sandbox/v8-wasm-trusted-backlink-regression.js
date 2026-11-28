@@ -106,13 +106,19 @@ function workerCode() {
     const workerMemory = new DataView(
         new Sandbox.MemoryView(0, 0x100000000));
     const kFlag = 1 << 7;
-    const syncPoint = 'ConcurrentMarkerMajorBgThread';
+    const mainSyncPoint = 'ConcurrentMarkerMajorMainThread';
+    const backgroundSyncPoint = 'ConcurrentMarkerMajorBgThread';
 
-    %BlockAt(syncPoint, 10000);
+    // Pause both the joining/main marker and background marker so neither can
+    // scan the trusted backlink before the candidate hint is cleared.
+    %BlockAt(mainSyncPoint, 10000);
+    %BlockAt(backgroundSyncPoint, 10000);
     postMessage('ready');
-    const blocked = %WaitUntilBlocked(syncPoint, 10000);
-    if (!blocked) {
-      %Resume(syncPoint);
+    const mainBlocked = %WaitUntilBlocked(mainSyncPoint, 10000);
+    const backgroundBlocked = %WaitUntilBlocked(backgroundSyncPoint, 10000);
+    if (!mainBlocked || !backgroundBlocked) {
+      %Resume(mainSyncPoint);
+      %Resume(backgroundSyncPoint);
       postMessage('syncpoint-not-reached');
       return;
     }
@@ -123,7 +129,8 @@ function workerCode() {
       workerMemory.setUint32(page, flags & ~kFlag, true);
     }
 
-    %Resume(syncPoint);
+    %Resume(mainSyncPoint);
+    %Resume(backgroundSyncPoint);
     postMessage(changed ? 'candidate-flag-cleared' : 'page-not-a-candidate');
   };
 }
