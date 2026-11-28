@@ -88,7 +88,7 @@ jobs:
           assert b"INCONCLUSIVE: source address changed during target stack validation" in data
           assert b"--stress-compaction" in data
           assert b"--no-concurrent-sweeping" in data
-          assert b"--concurrent-marking-max-worker-num=2" in data
+          assert b"--concurrent-marking-max-worker-num=1" in data
           print(f"PRECHECK_OK: {path} ({len(data)} bytes)")
           print(f"SHA256={hashlib.sha256(data).hexdigest()}")
           PY
@@ -124,7 +124,7 @@ jobs:
             --no-parallel-compaction \
             --no-concurrent-sweeping \
             --stress-compaction \
-            --concurrent-marking-max-worker-num=2 \
+            --concurrent-marking-max-worker-num=1 \
             --max-old-space-size=2054 \
             test/mjsunit/mjsunit.js \
             "$test_file" 2>&1 | tee "$RUNNER_TEMP/v8-regression.log"
