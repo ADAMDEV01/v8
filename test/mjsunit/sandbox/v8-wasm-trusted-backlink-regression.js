@@ -18,7 +18,6 @@ d8.file.execute("test/mjsunit/wasm/wasm-module-builder.js");
 const kChunkMask = ~0x3ffff;
 const kNotNormalOldPageMask =
     (1 << 3) | (1 << 4) | (1 << 6);  // FROM_PAGE | TO_PAGE | LARGE_PAGE
-const kEvacuationCandidateMask = 1 << 7;
 const kInstanceCount = 8192;
 
 const memory = new DataView(new Sandbox.MemoryView(0, 0x100000000));
@@ -48,10 +47,10 @@ assertTrue(typeof capturedStack === 'string');
 assertTrue(capturedStack.includes('wasm-function'));
 capturedStack = null;
 
-// WasmInstanceObject wrappers are allocated directly in old space. Allocate
-// them in a tight loop, collect while all are rooted, then identify the
-// densest normal old-space page by their actual addresses. This avoids using
-// unrelated ordinary objects allocated after a single Wasm instance.
+// WasmInstanceObject wrappers are allocated directly in old space. Warm up
+// the heap while all instances are rooted, then identify the densest normal
+// old-space page by actual addresses. The final GC uses --stress-compaction,
+// which selects every eligible old-space page before concurrent marking.
 gc();
 gc();
 
@@ -90,7 +89,6 @@ print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
 const targetInstance = pageObjects[0];
 // Keep the complete instance set alive. --stress-compaction forces V8 to
 // select every eligible normal old-space page before concurrent marking.
-print('TARGET_PAGE_FLAGS_BEFORE=' + flagsOf(targetPage).toString(16));
 
 function workerCode() {
   onmessage = function ({ data: { page } }) {
