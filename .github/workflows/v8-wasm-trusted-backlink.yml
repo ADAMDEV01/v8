@@ -97,7 +97,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/v8-work/v8"
           tools/dev/v8gen.py x64.release
-          printf '\nis_component_build = false\nsymbol_level = 0\nv8_enable_sandbox = true\nv8_enable_memory_corruption_api = true\nv8_enable_test_only_sync_points = true\n' \
+          printf '\nis_component_build = false\nsymbol_level = 0\nv8_enable_sandbox = true\nv8_enable_memory_corruption_api = true\nv8_enable_test_only_sync_points = true\nv8_enable_conservative_stack_scanning = false\n' \
             >> out.gn/x64.release/args.gn
           gn gen out.gn/x64.release
 
