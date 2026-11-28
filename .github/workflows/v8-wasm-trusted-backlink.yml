@@ -12,7 +12,6 @@ concurrency:
 
 jobs:
   linux-x64-release:
-    if: false # Temporarily prevent expensive runs while the test is being validated.
     # Standard GitHub-hosted runner only; no paid or larger runners.
     runs-on: ubuntu-24.04
     timeout-minutes: 120
