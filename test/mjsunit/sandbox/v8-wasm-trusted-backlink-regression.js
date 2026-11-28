@@ -98,6 +98,7 @@ if (!anchors.includes(targetInstance)) anchors.push(targetInstance);
 
 instances = null;
 pageObjects = null;
+objectsByPage.clear();
 
 function workerCode() {
   onmessage = function ({ data: { page } }) {
@@ -132,6 +133,7 @@ assertEquals('ready', worker.getMessage());
 
 // Trigger major collection while the worker is synchronized with marking.
 gc();
+assertTrue(anchors.length > 0);
 const workerResult = worker.getMessage();
 worker.terminate();
 print('EVACUATION_FLAG_RESULT=' + workerResult);
